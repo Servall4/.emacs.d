@@ -1,3 +1,4 @@
+;;; init.el --- -*- lexical-binding: t; -*-
 (setq custom-file "~/.emacs.d/custom.el")
 (when (file-exists-p custom-file)
   (load-file custom-file))
@@ -20,12 +21,25 @@
 (unless package-archive-contents
   (package-refresh-contents))
 
-(unless (package-installed-p 'use-package)
-  (package-install 'use-package))
+(setq treesit-language-source-alist
+      '((c     "https://github.com/tree-sitter/tree-sitter-c")
+        (cpp   "https://github.com/tree-sitter/tree-sitter-cpp")
+        (cmake "https://github.com/uyha/tree-sitter-cmake")))
+
+(dolist (lang '(c cpp cmake))
+  (unless (treesit-language-available-p lang)
+    (treesit-install-language-grammar lang)))
+
+(setq major-mode-remap-alist
+      '((c-mode     . c-ts-mode)
+        (c++-mode   . c++-ts-mode)
+        (cmake-mode . cmake-ts-mode)))
+
+(setq treesit-font-lock-level 4)
 
 (use-package clang-format
   :ensure t
-  :hook ((c-mode c++-mode) . clang-format-on-save-mode))
+  :hook ((c-mode c++-mode c-ts-mode c++-ts-mode) . clang-format-on-save-mode))
 
 (use-package company
   :ensure t
@@ -34,32 +48,24 @@
   (setq company-minimum-prefix-length 1
         company-idle-delay 0.1))
 
-(use-package lsp-mode
-  :ensure t
-  :hook ((c-mode c++-mode dart-mode) . lsp)
-  :commands lsp
+(use-package eglot
+  :ensure nil
+  :hook ((c-mode c++-mode c-ts-mode c++-ts-mode) . eglot-ensure)
+  :bind (:map eglot-mode-map
+              ("C-c r" . eglot-rename)
+              ("C-c a" . eglot-code-actions))
   :config
-  (setq lsp-semantic-tokens-enable t
-        lsp-completion-provider :capf
-        lsp-diagnostics-provider :flymake
-        lsp-clients-clangd-args
-        '("--completion-style=detailed"
-          "--header-insertion=never")))
+  (setq eglot-autoshutdown t                    ; close clangd with last buffer
+        eglot-events-buffer-config '(:size 0))  ; disable log JSON-RPC
 
-(use-package lsp-ui
-  :ensure t
-  :commands lsp-ui-mode
-  :hook (lsp-mode . lsp-ui-mode))
-
-(use-package lsp-dart
-  :ensure t
-  :hook (dart-mode . (lambda ()
-                       (add-hook 'before-save-hook #'lsp-format-buffer nil 'local))))
-
-(defun my/disable-flymake-cc ()
-  (remove-hook 'flymake-diagnostic-functions 'flymake-cc t))
-(add-hook 'c-mode-hook   #'my/disable-flymake-cc)
-(add-hook 'c++-mode-hook #'my/disable-flymake-cc)
+  (add-to-list 'eglot-server-programs
+               '((c-mode c++-mode c-ts-mode c++-ts-mode)
+                 . ("clangd"
+                    "--background-index"
+                    "--clang-tidy"
+                    "--header-insertion=never"
+                    "--completion-style=detailed"
+                    "-j=4"))))
 
 (use-package multiple-cursors
   :ensure t
@@ -71,10 +77,7 @@
          ("C-S-<mouse-1>" . mc/add-cursor-on-click)))
 
 (use-package cmake-mode
-  :ensure t
-  :hook (cmake-mode . (lambda ()
-                        (setq indent-tabs-mode nil)
-                        (setq cmake-tab-width 4))))
+  :ensure t)
 
 (setq ediff-window-setup-function 'ediff-setup-windows-plain)
 
@@ -84,3 +87,5 @@
 (setq ispell-dictionary "ru_RU")
 (add-hook 'text-mode-hook 'flyspell-mode)
 (add-hook 'LaTeX-mode-hook 'flyspell-mode)
+
+(repeat-mode 1)
